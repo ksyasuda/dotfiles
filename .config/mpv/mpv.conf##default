@@ -31,8 +31,10 @@ sub-pos=95
 # --- Audio chain ---
 volume=75
 ao=pipewire
+pipewire-buffer=100
 # audio-spdif=ac3,dts-hd,truehd
-audio-stream-silence=yes # Keep the device primed to avoid startup pops
+# audio-stream-silence=yes # Keep the device primed to avoid startup pops
+audio-stream-silence=no
 audio-wait-open=0.1 # Shorten audio device warm-up for snappier playback
 
 # --- Networking & remote sources ---
@@ -112,8 +114,7 @@ cache-secs=30
 demuxer-readahead-secs=30
 
 # no, fatal, warn, info, v, debug, trace
-msg-level=subs2srs,animecards,mpvacious=error
-msg-level=subminer=warn
+msg-level=subs2srs=error,animecards=error,mpvacious=error,subminer=warn
 
 [anime]
 profile-desc="Anime upscaling with ArtCNN"
@@ -163,7 +164,8 @@ keepaspect=no
 cookies=yes
 cookies-file=/truenas/sudacode/japanese/youtube-cookies.txt
 ytdl-format=bestvideo+bestaudio/best
-ytdl-raw-options=mark-watched=
+# -append, not =: a plain = would replace the global list and drop the bgutil PO-token extractor-args
+ytdl-raw-options-append=mark-watched=
 ytdl-raw-options-append=write-auto-subs=
 ytdl-raw-options-append=sub-langs=ja.*|en|ja-en
 ytdl-raw-options-append=cookies=/truenas/sudacode/japanese/youtube-cookies.txt
@@ -183,9 +185,12 @@ scale=ewa_lanczossharp
 dither=fruit
 deband=yes # Crucial for anime gradients
 input-ipc-server=/tmp/subminer-socket
+subs-with-matching-audio=yes
+curl-http-version=1.1
 
 [anime-subs]
-profile-cond=p["slang"] == "ja" or p["slang"] == "ja.hi"
+# slang is a list; match on its first (preferred) entry
+profile-cond=(p["slang"] or {})[1] == "ja" or (p["slang"] or {})[1] == "ja.hi"
 sub-font="M PLUS 1 Medium"
 # sub-font="Source Han Sans JP"
 sub-bold=no
@@ -211,3 +216,11 @@ profile-restore=copy
 cookies=yes
 cookies-file=/truenas/sudacode/japanese/youtube-cookies.txt
 ytdl-raw-options-append=cookies=/truenas/sudacode/japanese/youtube-cookies.txt
+
+[reanime-http1]
+profile-desc="Re:ANIME: HTTP/1.1 (flixcloud resets HTTP/2 streams) and a deeper buffer"
+profile-cond=path:find("reanime%.")
+profile-restore=copy
+curl-http-version=1.1
+demuxer-readahead-secs=120
+cache-secs=120

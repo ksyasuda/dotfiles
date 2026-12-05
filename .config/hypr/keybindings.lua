@@ -215,7 +215,7 @@ hl.bind(mainMod .. " + a", hl.dsp.exec_cmd("~/.config/rofi/scripts/rofi-anki-scr
 hl.bind("ALT + g", hl.dsp.exec_cmd("/opt/mpv-yomitan/mpv-yomitan.AppImage --toggle"))
 
 hl.bind("SUPER + g", function()
-	hl.config({ misc = { enable_anr_dialog = false } })
+	hl.config({ misc = { enable_anr_dialog = false }, cursor = { no_warps = true } })
 	hl.dispatch(hl.dsp.submap("gsm"))
 end)
 hl.define_submap("gsm", function()
@@ -226,17 +226,13 @@ hl.define_submap("gsm", function()
 	hl.bind("CTRL + SHIFT + o", hl.dsp.exec_cmd("~/.local/bin/gsm-ocr-command area_select_ocr"))
 	hl.bind("ALT + t", hl.dsp.global("com.beangate.gamesentenceminer:gsm:app:translate"))
 	hl.bind("SUPER + SHIFT + g", function()
-		hl.config({ misc = { enable_anr_dialog = true } })
+		hl.config({ misc = { enable_anr_dialog = true }, cursor = { no_warps = false } })
 		hl.dispatch(hl.dsp.submap("reset"))
 	end)
 	hl.bind("SHIFT + Shift_L", hl.dsp.global("com.beangate.gamesentenceminer:gsm:manual-show"))
 	hl.bind("SHIFT + SPACE", hl.dsp.global("com.beangate.gamesentenceminer:gsm:manual-show"))
 	-- Use Right Shift to avoid the Left Shift binding; ydotool input reaches compositor shortcuts.
-	hl.bind(
-		"mouse:276",
-		hl.dsp.exec_cmd([[env YDOTOOL_SOCKET="$XDG_RUNTIME_DIR/.ydotool_socket" ydotool key 54:1 57:1 57:0 54:0]]),
-		{ release = true }
-	)
+	hl.bind("mouse:276", hl.dsp.global("com.beangate.gamesentenceminer:gsm:manual-show"))
 end)
 
 hl.bind("ALT + SHIFT + f", hl.dsp.exec_cmd("uwsm app -sb -- flameshot gui"))

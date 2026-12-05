@@ -175,6 +175,12 @@ hl.window_rule({
 	},
 	opacity = "1.0 override",
 })
+hl.window_rule({
+	match = {
+		class = "org.yuzu_emu.yuzu",
+	},
+	opacity = "1.0 override",
+})
 
 hl.window_rule({
 	match = {

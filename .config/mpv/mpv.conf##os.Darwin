@@ -129,7 +129,7 @@ cache-pause-wait=1
 cache-secs=30
 demuxer-readahead-secs=20
 
-msg-level=subs2srs,animecards,mpvacious=error
+msg-level=subs2srs=error,animecards=error,mpvacious=error
 
 stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=5
 
@@ -196,7 +196,8 @@ keepaspect=no
 [subminer]
 cookies=yes
 cookies-file=~/Documents/youtube-cookies.txt
-ytdl-raw-options=mark-watched=
+# -append, not =: a plain = would replace the global list and drop the bgutil PO-token extractor-args
+ytdl-raw-options-append=mark-watched=
 ytdl-raw-options-append=write-auto-subs=
 ytdl-raw-options-append=sub-langs=ja.*|en|ja-en
 ytdl-raw-options-append=cookies=~/Documents/youtube-cookies.txt
@@ -216,7 +217,8 @@ input-ipc-server=/tmp/subminer-socket
 
 # Anime subtitles profile
 [anime-subs]
-profile-cond=p["slang"] == "ja" or p["slang"] == "ja.hi"
+# slang is a list; match on its first (preferred) entry
+profile-cond=(p["slang"] or {})[1] == "ja" or (p["slang"] or {})[1] == "ja.hi"
 sub-font="Hiragino Sans, M PLUS 1 Medium, Noto Sans CJK JP"
 sub-bold=no
 sub-font-size=46
@@ -232,3 +234,11 @@ sub-italic=no
 sub-ass-override=strip
 sub-line-spacing=0.3
 sub-hinting=light
+
+[reanime-http1]
+profile-desc="Re:ANIME: HTTP/1.1 (flixcloud resets HTTP/2 streams) and a deeper buffer"
+profile-cond=path:find("reanime%.")
+profile-restore=copy
+curl-http-version=1.1
+demuxer-readahead-secs=120
+cache-secs=120
