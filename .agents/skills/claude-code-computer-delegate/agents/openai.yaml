@@ -1,4 +1,0 @@
-interface:
-  display_name: "Claude Code Computer Delegate"
-  short_description: "Codex acts on the desktop; Claude Code reads the screenshots"
-  default_prompt: "Use $claude-code-computer-delegate to drive the local desktop through a Codex subagent (gpt-5.6-terra or gpt-5.6-sol) and interpret the captured screenshots here."
