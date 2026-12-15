@@ -1,4 +1,4 @@
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 personality = "pragmatic"
 tool_output_token_limit = 25000
@@ -8,7 +8,7 @@ tool_output_token_limit = 25000
 model_auto_compact_token_limit = 233000
 suppress_unstable_features_warning = true
 sandbox_mode = "workspace-write"
-service_tier = "fast"
+service_tier = "default"
 approvals_reviewer = "auto_review"
 
 [tui]
@@ -297,6 +297,9 @@ trust_level = "trusted"
 trust_level = "trusted"
 
 [projects."/home/sudacode/projects/japanese/yomitan-css"]
+trust_level = "trusted"
+
+[projects."/g/games/gta6/larpcity"]
 trust_level = "trusted"
 
 [notice.model_migrations]
