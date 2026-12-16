@@ -118,6 +118,7 @@ args = ["mcp", "start"]
   ]
 
 [mcp_servers.node_repl]
+enabled = false
 args = []
 command = "/Applications/ChatGPT.app/Contents/Resources/cua_node/bin/node_repl"
 env_vars = ["BROWSER_USE_ACCESS_EXECUTOR_ID", "BROWSER_USE_ACCESS_PIPE_PATH", "BROWSER_USE_ACCESS_VERIFYING_IDENTITY"]
@@ -183,7 +184,7 @@ enabled = true
 enabled = true
 
 [plugins."unified-computer-use@openai-bundled"]
-enabled = true
+enabled = false
 
 [notice.model_migrations]
 "gpt-5.2-codex" = "gpt-5.4"
