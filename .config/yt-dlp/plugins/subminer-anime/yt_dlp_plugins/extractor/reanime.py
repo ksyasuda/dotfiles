@@ -19,6 +19,7 @@ import urllib.parse
 
 from yt_dlp.extractor.common import InfoExtractor
 from yt_dlp.networking import Request
+from yt_dlp.networking.exceptions import TransportError
 from yt_dlp.utils import (
     ExtractorError,
     determine_ext,
@@ -39,6 +40,7 @@ _JWT_RE = r'eyJ[\w-]+\.[\w-]+\.[\w-]+'
 _FETCH_BASE_RE = r'https://fetch\d*\.flixcloud\.cc'
 _RESOLUTION_RE = r'(\d{3,4})p(?![a-zA-Z])'
 _PROGRESS_STATUS_RE = r'"status":\s*"(\w+)"'
+_PROGRESS_PERCENT_RE = r'"percent":\s*"?(\d+(?:\.\d+)?)'
 # SvelteKit inlines the embed page's load() result as a JS object literal
 _EMBED_DATA_RE = r'type:\s*"data",\s*data:\s*(\{.*?\})\s*,\s*uses:'
 _LANGUAGE_CODES = {
@@ -48,8 +50,10 @@ _LANGUAGE_CODES = {
     'turkish': 'tr', 'vietnamese': 'vi',
 }
 
-# How long one SSE progress read may block, and how many reads before giving up
-_PROGRESS_TIMEOUT = 6
+# Limit silence from a host separately from the time allowed for a running build.
+_PROGRESS_SOCKET_TIMEOUT = 3
+_PROGRESS_STALL_TIMEOUT = 10
+_PROGRESS_MAX_WAIT = 120
 _PROGRESS_ATTEMPTS = 2
 
 # Matroska puts Segment > Info (with Duration) before the first Cluster, in the first few KB
@@ -212,15 +216,29 @@ class ReAnimeIE(ReAnimeBaseIE):
         if not servers.get('success') or not servers.get('servers'):
             raise ExtractorError('No servers are available for this episode', expected=True)
 
-        formats = []
-        for server in servers['servers']:
-            fmt = self._extract_server_format(server, video_id)
+        candidates = servers['servers']
+        params = {} if self.get_param('listformats') else urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        lang = params.get('lang', [''])[0].lower()
+        if lang in ('sub', 'dub'):
+            candidates = [s for s in candidates if s.get('dataType') == lang]
+            if not candidates:
+                raise ExtractorError(f'No {lang} servers are available for this episode', expected=True)
+        preferred = params.get('server', [None])[0]
+        if preferred:
+            candidates = sorted(candidates, key=lambda s: (
+                s.get('serverName') != preferred, s.get('dataType') == 'dub'))
+
+        formats, unreachable = [], set()
+        for server in candidates:
+            fmt = self._extract_server_format(server, video_id, unreachable)
             if fmt:
                 formats.append(fmt)
+                if preferred and server.get('serverName') == preferred:
+                    break
         if not formats:
             raise ExtractorError(
-                'No downloadable files are ready for this episode; the site may still be preparing them, '
-                'try again in a minute', expected=True)
+                'No playable file yet. Servers may be unreachable or still preparing this episode. '
+                'Try again in a minute', expected=True)
 
         series = self._series_title(details)
         episode = self._episode_entry(base, slug, ep, video_id)
@@ -235,7 +253,7 @@ class ReAnimeIE(ReAnimeBaseIE):
             # mpv's ytdl_hook delay-opens every format and takes the timeline length from here
             'duration': self._probe_duration(formats[0], video_id) or (
                 int_or_none(details.get('duration'), invscale=60)),
-            'subtitles': self._extract_subtitles(servers['servers'], video_id),
+            'subtitles': self._extract_subtitles(candidates, video_id),
             'series': series,
             'season_number': traverse_obj(details, ('external_seasons', 'tmdb', {int})) or None,
             'episode': episode_title or f'Episode {ep}',
@@ -300,7 +318,7 @@ class ReAnimeIE(ReAnimeBaseIE):
                 }]
         return subtitles
 
-    def _extract_server_format(self, server, video_id):
+    def _extract_server_format(self, server, video_id, unreachable):
         data_link = url_or_none(server.get('dataLink'))
         data_url = data_link and ddl_data_url(data_link)
         if not data_url:
@@ -321,7 +339,18 @@ class ReAnimeIE(ReAnimeBaseIE):
         if not ddl:
             self.report_warning(f'{label}: no download metadata, skipping')
             return None
-        if not self._wait_until_ready(ddl, label, video_id):
+        if ddl['base'] in unreachable:
+            return None
+        try:
+            ready = self._wait_until_ready(ddl, label, video_id)
+        except ExtractorError as err:
+            # Several server names can share one host. Only skip it on connection
+            # failures, since an HTTP error or a pending build can be file-specific.
+            if isinstance(err.cause, TransportError):
+                unreachable.add(ddl['base'])
+            self.report_warning(f"{label}: progress request to {ddl['base']} failed ({err.cause or err})")
+            return None
+        if not ready:
             self.report_warning(f'{label}: file is not ready yet, skipping')
             return None
 
@@ -342,25 +371,32 @@ class ReAnimeIE(ReAnimeBaseIE):
         """The download endpoint builds the MKV on demand and reports progress over SSE.
         Read it until it says ready or failed."""
         url = f"{ddl['base']}/download/{ddl['file_id']}/progress?token={ddl['token']}"
+        deadline = time.monotonic() + _PROGRESS_MAX_WAIT
+        best_percent = 0
         for attempt in range(1, _PROGRESS_ATTEMPTS + 1):
+            if time.monotonic() >= deadline:
+                break
             self.to_screen(f'{video_id}: Waiting for {label} file (attempt {attempt}/{_PROGRESS_ATTEMPTS})')
-            deadline = time.monotonic() + _PROGRESS_TIMEOUT
+            response = self._request_webpage(
+                Request(url, headers=DDL_HEADERS, extensions={'timeout': _PROGRESS_SOCKET_TIMEOUT}),
+                video_id, note=False)
             try:
-                response = self._request_webpage(
-                    Request(url, headers=DDL_HEADERS, extensions={'timeout': _PROGRESS_TIMEOUT}),
-                    video_id, note=False, fatal=False)
-                if not response:
-                    continue
                 with response:
-                    while time.monotonic() < deadline:
-                        line = response.readline()
+                    stall_at = time.monotonic() + _PROGRESS_STALL_TIMEOUT
+                    while time.monotonic() < min(stall_at, deadline):
+                        line = response.readline().decode('utf-8', 'replace')
                         if not line:
                             break
-                        status = re.search(_PROGRESS_STATUS_RE, line.decode('utf-8', 'replace'))
+                        status = re.search(_PROGRESS_STATUS_RE, line)
                         if status and status.group(1) == 'ready':
                             return True
                         if status and status.group(1) == 'failed':
                             return False
+                        # A cold MKV can take tens of seconds. Heartbeats alone don't count.
+                        percent = re.search(_PROGRESS_PERCENT_RE, line)
+                        if percent and float(percent.group(1)) > best_percent:
+                            best_percent = float(percent.group(1))
+                            stall_at = time.monotonic() + _PROGRESS_STALL_TIMEOUT
             except Exception as e:  # read timeout while the server is still building the file
                 self.write_debug(f'{label}: progress read stopped: {e}')
         return False

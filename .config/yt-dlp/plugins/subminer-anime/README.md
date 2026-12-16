@@ -26,9 +26,16 @@ Or, without installing: `yt-dlp --plugin-dirs plugin/yt-dlp ...`, and in mpv
 
 ```sh
 mpv 'https://reanime.cz/watch/<slug>?ep=3'
+mpv 'https://reanime.cz/watch/<slug>?ep=3&lang=sub&server=HD-2'
 mpv 'https://reanime.cz/anime/<slug>'                       # whole series
 mpv --ytdl-format='best[language=en]' 'https://...'        # dub
 yt-dlp -F 'https://reanime.cz/watch/<slug>?ep=3'            # list servers
 ```
 
-The site builds each MKV on demand. If an episode reports "not ready", wait a minute and retry.
+Use `lang=sub` or `lang=dub` to keep playback in that language. The extractor tries the
+requested `server` first, then falls back to other servers, including H-SUB for subbed
+episodes. A host that times out before responding is skipped for the rest of that
+extraction. `yt-dlp -F` still checks all servers regardless of the URL selection.
+
+The site builds each MKV on demand. The first play can take tens of seconds. The extractor
+waits up to two minutes while the build progresses and reconnects once if progress stalls.
