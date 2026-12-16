@@ -183,6 +183,11 @@ hl.window_rule({
 })
 
 hl.window_rule({
+	match = { class = "larp.exe" },
+	opacity = "1.0 override",
+})
+
+hl.window_rule({
 	match = {
 		class = "^(remote-viewer)$",
 	},
